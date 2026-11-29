@@ -69,7 +69,7 @@ See [the complete example](examples/weather/demo-proof.json). The compact shape 
 }
 ```
 
-Each fixture needs a nonempty field allowlist. v1 permits flat JSON scalar fields only. Other fixture fields are removed before the browser sees them or the bundle is saved. Fixture matching uses HTTP method and literal path; it does not inspect request payloads or simulate backend state. Supported journey actions are `click`, `fill`, `expectText` (visible text contains the literal string) and `wait`. At least one assertion is required. Optional viewport defaults to 1280×800.
+Each fixture needs a nonempty field allowlist. v1 permits flat JSON scalar fields only. Other fixture fields are removed before the browser sees them or the bundle is saved. Fixture matching uses HTTP method and literal path; it does not inspect request payloads or simulate backend state. Supported journey actions are `click`, `fill`, `expectText` (visible text contains the literal string) and `wait`. At least one assertion is required, and `expectText` text must be nonblank (an empty string would match any page). `fill` may use an empty string to clear a field. Optional viewport defaults to 1280×800.
 
 Only credential-free HTTP loopback URLs and explicitly declared literal asset/API paths are supported. Query strings, fragments, encoded/dynamic paths, redirects and undeclared requests fail. Capture fetches declared GET assets without forwarding browser cookies/authorization; API fixtures are fulfilled locally. Replay fulfills declared HTTP requests from the bundle and aborts everything else. WebSockets are rejected, service workers are blocked, and no raw HAR or trace is exported. Use a built static frontend, not a dev server requiring HMR/WebSockets.
 

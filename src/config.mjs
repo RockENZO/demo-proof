@@ -51,10 +51,13 @@ export function validateConfig(input) {
   assert(Array.isArray(input.steps)&&input.steps.length>0&&input.steps.length<=100,'Declare 1–100 journey steps.');
   let wait=0;
   const steps=input.steps.map(s=>{
+    object(s,'step');
     const fields=s.action==='wait'?['action','ms']:s.action==='click'?['action','selector']:['action','selector','text'];keys(s,fields,'step');
     assert(['wait','click','fill','expectText'].includes(s.action),'Unsupported journey action.');
     if(s.action==='wait'){assert(Number.isInteger(s.ms)&&s.ms>=0&&s.ms<=5000,'Wait must be 0–5000 ms.');wait+=s.ms;}
-    else {assert(typeof s.selector==='string'&&s.selector.length>0&&s.selector.length<=500,'A step needs a bounded CSS selector.');if(s.action!=='click')assert(typeof s.text==='string'&&s.text.length<=5000,'A step needs bounded literal text.');}
+    else {assert(typeof s.selector==='string'&&s.selector.length>0&&s.selector.length<=500,'A step needs a bounded CSS selector.');if(s.action!=='click')assert(typeof s.text==='string'&&s.text.length<=5000,'A step needs bounded literal text.');
+      // Every string contains the empty string, so a blank expectation would pass on any page.
+      if(s.action==='expectText')assert(s.text.trim().length>0,'expectText needs nonblank literal text.');}
     return {...s};
   });assert(wait<=60_000,'Total journey wait exceeds one minute.');assert(steps.some(s=>s.action==='expectText'),'At least one visible-text assertion is required.');
   return {schemaVersion:1,url:u.href,viewport:{...viewport},assets,fixtures,steps};
