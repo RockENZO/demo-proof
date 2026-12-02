@@ -31,6 +31,12 @@ export async function journey(config, {resources=null,videoDir=null,screenshot=n
       if(step.action==='wait')await delay(step.ms);
       else if(step.action==='click')await page.locator(step.selector).click({timeout:5000});
       else if(step.action==='fill')await page.locator(step.selector).fill(step.text,{timeout:5000});
+      else if(step.action==='press')await page.locator(step.selector).press(step.key==='Space'?' ':step.key,{timeout:5000});
+      else if(step.action==='select'){
+        // Match the option's value attribute exactly; visible labels can change with copy or locale.
+        const selected=await page.locator(step.selector).selectOption({value:step.value},{timeout:5000});
+        assert(selected.length===1&&selected[0]===step.value,'Select option was not chosen.');
+      }
       else {
         const locator=page.locator(step.selector);const until=Date.now()+5000;let matched=false;
         while(Date.now()<until){
