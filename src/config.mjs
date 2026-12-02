@@ -34,6 +34,9 @@ export function approvedJSON(value, allowed) {
   }
   return result;
 }
+// One named key per step: no modifier chords, free-form typing or key sequences.
+export const KEYS=Object.freeze(['Enter','Tab','Escape','Space','Backspace','Delete','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown']);
+const STEP_FIELDS=Object.freeze({__proto__:null,wait:['action','ms'],click:['action','selector'],fill:['action','selector','text'],expectText:['action','selector','text'],press:['action','selector','key'],select:['action','selector','value']});
 export function validateConfig(input) {
   keys(input,['schemaVersion','url','viewport','assets','fixtures','steps'],'config');
   assert(input.schemaVersion===1,'Unsupported config schema.'); const u=localURL(input.url);
@@ -52,10 +55,12 @@ export function validateConfig(input) {
   let wait=0;
   const steps=input.steps.map(s=>{
     object(s,'step');
-    const fields=s.action==='wait'?['action','ms']:s.action==='click'?['action','selector']:['action','selector','text'];keys(s,fields,'step');
-    assert(['wait','click','fill','expectText'].includes(s.action),'Unsupported journey action.');
+    assert(typeof s.action==='string'&&Object.hasOwn(STEP_FIELDS,s.action),'Unsupported journey action.');keys(s,STEP_FIELDS[s.action],'step');
     if(s.action==='wait'){assert(Number.isInteger(s.ms)&&s.ms>=0&&s.ms<=5000,'Wait must be 0–5000 ms.');wait+=s.ms;}
-    else {assert(typeof s.selector==='string'&&s.selector.length>0&&s.selector.length<=500,'A step needs a bounded CSS selector.');if(s.action!=='click')assert(typeof s.text==='string'&&s.text.length<=5000,'A step needs bounded literal text.');
+    else {assert(typeof s.selector==='string'&&s.selector.length>0&&s.selector.length<=500,'A step needs a bounded CSS selector.');
+      if(s.action==='press')assert(KEYS.includes(s.key),'press supports one named key: '+KEYS.join(', ')+'.');
+      else if(s.action==='select')assert(typeof s.value==='string'&&s.value.length<=500,'select needs a bounded literal option value.');
+      else if(s.action!=='click')assert(typeof s.text==='string'&&s.text.length<=5000,'A step needs bounded literal text.');
       // Every string contains the empty string, so a blank expectation would pass on any page.
       if(s.action==='expectText')assert(s.text.trim().length>0,'expectText needs nonblank literal text.');}
     return {...s};

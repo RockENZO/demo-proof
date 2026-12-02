@@ -52,7 +52,7 @@ This is **file-integrity verification**, not a fresh browser replay, media decod
 
 ## Configuration
 
-See [the complete example](examples/weather/demo-proof.json). The compact shape is:
+See [the complete example](examples/weather/demo-proof.json). The compact shape is (selectors are illustrative):
 
 ```json
 {
@@ -65,11 +65,16 @@ See [the complete example](examples/weather/demo-proof.json). The compact shape 
     "json": {"city": "Adelaide", "temperatureC": 21, "privateNote": "not exported"},
     "allowFields": ["city", "temperatureC"]
   }],
-  "steps": [{"action": "expectText", "selector": "#city", "text": "Adelaide"}]
+  "steps": [
+    {"action": "fill", "selector": "#search", "text": "Adelaide"},
+    {"action": "press", "selector": "#search", "key": "Enter"},
+    {"action": "select", "selector": "#units", "value": "imperial"},
+    {"action": "expectText", "selector": "#city", "text": "Adelaide"}
+  ]
 }
 ```
 
-Each fixture needs a nonempty field allowlist. v1 permits flat JSON scalar fields only. Other fixture fields are removed before the browser sees them or the bundle is saved. Fixture matching uses HTTP method and literal path; it does not inspect request payloads or simulate backend state. Supported journey actions are `click`, `fill`, `expectText` (visible text contains the literal string) and `wait`. At least one assertion is required, and `expectText` text must be nonblank (an empty string would match any page). `fill` may use an empty string to clear a field. Optional viewport defaults to 1280×800.
+Each fixture needs a nonempty field allowlist. v1 permits flat JSON scalar fields only. Other fixture fields are removed before the browser sees them or the bundle is saved. Fixture matching uses HTTP method and literal path; it does not inspect request payloads or simulate backend state. Supported journey actions are `click`, `fill`, `press`, `select`, `expectText` (visible text contains the literal string) and `wait`. `press` sends one named key to the selected element (`Enter`, `Tab`, `Escape`, `Space`, `Backspace`, `Delete`, arrow keys, `Home`, `End`, `PageUp` or `PageDown`); modifier chords and typed key sequences are rejected. `select` chooses the `<select>` option whose `value` attribute exactly equals the configured `value`, and fails if no such option exists. Bundles that use `press` or `select` need DemoProof 0.3.0 or later to replay. At least one assertion is required, and `expectText` text must be nonblank (an empty string would match any page). `fill` may use an empty string to clear a field. Optional viewport defaults to 1280×800.
 
 Only credential-free HTTP loopback URLs and explicitly declared literal asset/API paths are supported. Query strings, fragments, encoded/dynamic paths, redirects and undeclared requests fail. Capture fetches declared GET assets without forwarding browser cookies/authorization; API fixtures are fulfilled locally. Replay fulfills declared HTTP requests from the bundle and aborts everything else. WebSockets are rejected, service workers are blocked, and no raw HAR or trace is exported. Use a built static frontend, not a dev server requiring HMR/WebSockets.
 

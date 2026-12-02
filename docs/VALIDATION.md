@@ -52,3 +52,14 @@ HTML report, decode media, rerun assertions, validate all files in a directory,
 recover missing bundles or create a filesystem transaction. Stable trusted
 input directories remain required. No new model, productivity or market-demand
 metrics are claimed.
+
+## 2 December 2026: keyboard and select journey steps (v0.3.0)
+
+`press` (one named key, no modifier chords) and `select` (exact option `value`)
+let a journey submit a search with Enter or choose a dropdown option without a
+custom click workaround. New tests cover the config allowlist (rejected chords,
+multi-key strings, label-based selection, prototype-like action names) and an
+actual Chromium capture of a form driven by `fill` → `press Enter` → `select`,
+a missing option failing the capture with only `failure.json`, and the
+stopped-server replay/export of the same bundle. The published weather and
+Readme Reality sample exports were not regenerated; they do not use these steps.

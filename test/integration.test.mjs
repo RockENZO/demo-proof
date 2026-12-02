@@ -54,3 +54,15 @@ test('text assertions wait for asynchronously inserted visible elements',()=>are
  let captured;try{captured=await capture(file,join(root,'delayed-capture'));assert.equal(captured.assertions,1);}finally{await close(server);}
  const manifest=await replay(captured.bundle,join(root,'delayed-replay'));assert.equal(manifest.assertions,1);assert.equal(manifest.status,'verified-http-replay');
 }));
+test('press and select steps drive a form through capture and stopped-server replay',()=>area(async root=>{
+ const html='<form id="f"><input id="q"><select id="units"><option value="metric">Metric</option><option value="imperial">Imperial</option></select></form><h1 id="out">Idle</h1><p id="u">metric</p><script>document.getElementById("q").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();document.getElementById("out").textContent="Searched "+e.target.value;}});document.getElementById("units").addEventListener("change",e=>{document.getElementById("u").textContent="Units "+e.target.value;});</script>';
+ const server=createServer((req,res)=>{res.writeHead(200,{'content-type':'text/html'});res.end(html);});const url=await serve(server);
+ const steps=[{action:'fill',selector:'#q',text:'Adelaide'},{action:'press',selector:'#q',key:'Enter'},{action:'expectText',selector:'#out',text:'Searched Adelaide'},{action:'select',selector:'#units',value:'imperial'},{action:'expectText',selector:'#u',text:'Units imperial'}];
+ const file=join(root,'config.json');await writeFile(file,JSON.stringify({schemaVersion:1,url,assets:['/'],fixtures:[],steps}));
+ let captured;try{captured=await capture(file,join(root,'capture'));assert.equal(captured.assertions,2);
+  // A missing option value must fail the journey instead of leaving the previous choice selected.
+  const missing=join(root,'missing.json');await writeFile(missing,JSON.stringify({schemaVersion:1,url,assets:['/'],fixtures:[],steps:[{action:'select',selector:'#units',value:'kelvin'},{action:'expectText',selector:'#u',text:'metric'}]}));
+  await assert.rejects(capture(missing,join(root,'missing')));assert.deepEqual(await readdir(join(root,'missing')),['failure.json']);
+ }finally{await close(server);}
+ const manifest=await replay(captured.bundle,join(root,'export'));assert.equal(manifest.assertions,2);assert.equal(manifest.status,'verified-http-replay');
+}));

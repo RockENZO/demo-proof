@@ -1,6 +1,6 @@
 {
   "name": "@rockenzo/demo-proof",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Turn approved local demo data into replay-verified walkthroughs and inspectable export evidence.",
   "type": "module",
   "engines": {"node": ">=22"},
