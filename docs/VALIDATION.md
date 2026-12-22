@@ -63,3 +63,13 @@ actual Chromium capture of a form driven by `fill` → `press Enter` → `select
 a missing option failing the capture with only `failure.json`, and the
 stopped-server replay/export of the same bundle. The published weather and
 Readme Reality sample exports were not regenerated; they do not use these steps.
+
+## 22 December 2026: failure diagnostics (v0.4.0)
+
+A failed journey used to report only that the routes and assertions should be
+inspected. It now names the step, a reason code and the refused requests. New
+Chromium tests cover missing text, an ambiguous selector, a missing option,
+invalid CSS, undeclared, query-string and other-origin requests, a 404 asset, an
+unused asset and a failed replay. They also check that marker strings placed in
+page text, step text, query strings, bodies, encoded paths and script errors do
+not appear in `failure.json`. The published sample exports were not regenerated.
