@@ -30,7 +30,7 @@ jobs:
           ffmpeg -version
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
-      - run: npm pack --dry-run
+      - run: bash scripts/test-package.sh
   pages:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test

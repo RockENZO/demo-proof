@@ -73,3 +73,14 @@ invalid CSS, undeclared, query-string and other-origin requests, a 404 asset, an
 unused asset and a failed replay. They also check that marker strings placed in
 page text, step text, query strings, bodies, encoded paths and script errors do
 not appear in `failure.json`. The published sample exports were not regenerated.
+
+### Installed package check
+
+Run `bash scripts/test-package.sh` from the checkout with npm registry access
+and Playwright Chromium installed. CI runs it on Node 22 and 24. A temporary
+consumer installs the actual tarball with lifecycle scripts disabled. This
+checks both public imports, version consistency, the CLI executable and the
+existing weather manifest. The packaged example then runs on a random loopback
+port without its fixture. A successful test requires the CLI to fail with the
+expected refused request in stderr and failure.json. A generic launch failure
+cannot satisfy the test. The source suite covers successful video export.
