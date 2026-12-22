@@ -4,8 +4,10 @@ import {mkdtemp,writeFile,readFile,rm,readdir,mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createServer} from 'node:http';
+import {execFile} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {createExampleServer} from '../examples/weather/server.mjs';
-import {capture,replay,verify} from '../src/index.mjs';
+import {capture,replay,verify,JourneyError} from '../src/index.mjs';
 import {hash} from '../src/config.mjs';
 const sample=JSON.parse(await readFile(new URL('../examples/weather/demo-proof.json',import.meta.url),'utf8'));
 async function serve(server){await new Promise(r=>server.listen(0,'127.0.0.1',r));return 'http://127.0.0.1:'+server.address().port+'/';}
@@ -65,4 +67,50 @@ test('press and select steps drive a form through capture and stopped-server rep
   await assert.rejects(capture(missing,join(root,'missing')));assert.deepEqual(await readdir(join(root,'missing')),['failure.json']);
  }finally{await close(server);}
  const manifest=await replay(captured.bundle,join(root,'export'));assert.equal(manifest.assertions,2);assert.equal(manifest.status,'verified-http-replay');
+}));
+async function failing(root,name,html,steps,extra={}) {
+ const server=createServer((req,res)=>{if(req.url!=='/'){res.writeHead(404);res.end();return;}res.writeHead(200,{'content-type':'text/html'});res.end(html);});const url=await serve(server);
+ const file=join(root,name+'.json');await writeFile(file,JSON.stringify({schemaVersion:1,url,assets:['/'],fixtures:[],steps,...extra}));let error;
+ try{await capture(file,join(root,name));}catch(e){error=e;}finally{await close(server);}
+ assert.ok(error,name+' must fail');assert.deepEqual(await readdir(join(root,name)),['failure.json']);
+ const text=await readFile(join(root,name,'failure.json'),'utf8');const saved=JSON.parse(text);assert.equal(saved.verifiedExport,false);assert.deepEqual(saved.diagnostic,error.diagnostic);assert.equal(saved.summary,error.message);
+ return {diagnostic:saved.diagnostic,summary:saved.summary,text};
+}
+const ready={action:'expectText',selector:'h1',text:'Ready'};
+test('a failed journey names the step and reason without quoting its text or the page',()=>area(async root=>{
+ const [text,ambiguous,option,css]=await Promise.all([
+  failing(root,'text','<h1>PAGE_CONTENT_42</h1>',[{action:'wait',ms:0},{action:'expectText',selector:'h1',text:'STEP_TEXT_42'}]),
+  failing(root,'ambiguous','<h1>Ready</h1><button>A</button><button>B</button>',[ready,{action:'click',selector:'button'}]),
+  failing(root,'option','<h1>Ready</h1><select><option value="a">A</option></select>',[ready,{action:'select',selector:'select',value:'STEP_TEXT_42'}]),
+  failing(root,'css','<h1>Ready</h1>',[ready,{action:'click',selector:'h1:::STEP_TEXT_42'}])]);
+ assert.deepEqual(text.diagnostic,{stage:'step',step:{number:2,total:2,action:'expectText'},reason:'text-not-found'});assert.match(text.summary,/^Stopped at step 2 of 2 \(expectText\)/);
+ assert.equal(ambiguous.diagnostic.reason,'ambiguous-selector');assert.equal(option.diagnostic.reason,'option-not-found');assert.equal(css.diagnostic.reason,'step-error');
+ for(const r of [text,option,css])assert.ok(!/PAGE_CONTENT_42|STEP_TEXT_42/.test(r.text));
+}));
+test('refused requests are listed by method and literal path only',()=>area(async root=>{
+ const html='<h1>Ready</h1><script>for(const [u,m] of [["/api/forecast","POST"],["/api/forecast","POST"],["/search?q=SECRET_42","GET"],["http://127.0.0.1:9/SECRET_42","GET"],["/a%20SECRET_42","GET"]])fetch(u,{method:m,body:m==="POST"?"SECRET_42":undefined}).catch(()=>{});setTimeout(()=>{throw new Error("SECRET_42")},0)</script>';
+ const {diagnostic,summary,text}=await failing(root,'network',html,[ready]);
+ assert.equal(diagnostic.stage,'finish');assert.equal(diagnostic.scriptErrors,1);assert.equal(diagnostic.blockedRequestCount,4);
+ const byReason=(a,b)=>JSON.stringify(a)<JSON.stringify(b)?-1:1;
+ assert.deepEqual([...diagnostic.blockedRequests].sort(byReason),[{reason:'undeclared',method:'POST',path:'/api/forecast'},{reason:'query',method:'GET',path:'/search'},{reason:'other-origin',method:'GET',pathWithheld:true},{reason:'undeclared',method:'GET',pathWithheld:true}].sort(byReason));
+ assert.match(summary,/POST \/api\/forecast: not declared in assets or fixtures/);assert.ok(!text.includes('SECRET_42'));
+}));
+test('missing and unused declared assets are named',()=>area(async root=>{
+ const missing=await failing(root,'missing','<h1>Ready</h1><script src="/app.js"></script>',[ready],{assets:['/','/app.js']});
+ assert.deepEqual(missing.diagnostic.blockedRequests,[{reason:'asset-status',method:'GET',path:'/app.js',status:404}]);
+ const unused=await failing(root,'unused','<h1>Ready</h1>',[ready],{assets:['/','/old.css']});
+ assert.deepEqual(unused.diagnostic,{stage:'finish',unusedAssets:['/old.css']});assert.match(unused.summary,/never requested: \/old\.css/);
+}));
+test('a failed replay reports the same diagnostic as a failed capture',()=>area(async root=>{
+ const html='<h1>Ready</h1>';const config={schemaVersion:1,url:'http://127.0.0.1:9/',assets:['/'],fixtures:[],steps:[{action:'expectText',selector:'h1',text:'Other'}]};
+ const f=join(root,'bundle.json');await writeFile(f,JSON.stringify({schemaVersion:1,capturedAt:new Date().toISOString(),sourceConfigSha256:hash('x'),config,resources:[{path:'/',contentType:'text/html',bodyBase64:Buffer.from(html).toString('base64'),sha256:hash(html)}]}));
+ await assert.rejects(replay(f,join(root,'out')),e=>e instanceof JourneyError&&e.diagnostic.reason==='text-not-found');
+ const saved=JSON.parse(await readFile(join(root,'out','failure.json'),'utf8'));assert.equal(saved.phase,'replay');assert.equal(saved.diagnostic.step.number,1);
+}));
+test('the CLI explains rejected input and never prints local paths',()=>area(async root=>{
+ const cli=args=>new Promise(r=>execFile(process.execPath,['bin/demo-proof.mjs',...args],{cwd:fileURLToPath(new URL('..',import.meta.url))},(error,stdout,stderr)=>r({code:error?.code??0,stderr})));
+ const bad=join(root,'bad.json');await writeFile(bad,JSON.stringify({schemaVersion:1,url:'http://127.0.0.1:9/',assets:['/'],fixtures:[],steps:[{action:'click',selector:'a'},{action:'press',selector:'a',key:'SECRET_42'}]}));
+ const [step,absent,exists]=await Promise.all([cli(['capture','--config',bad,'--out',join(root,'o')]),cli(['capture','--config',join(root,'none.json'),'--out',join(root,'p')]),(async()=>{const ok=join(root,'ok.json');await writeFile(ok,JSON.stringify({schemaVersion:1,url:'http://127.0.0.1:9/',assets:['/'],fixtures:[],steps:[ready]}));return cli(['capture','--config',ok,'--out',root]);})()]);
+ assert.match(step.stderr,/^Step 2: press supports one named key/);assert.match(absent.stderr,/^An input file was not found/);assert.match(exists.stderr,/^The output already exists/);
+ for(const r of [step,absent,exists]){assert.equal(r.code,1);assert.ok(!r.stderr.includes(root)&&!r.stderr.includes('SECRET_42'));}
 }));

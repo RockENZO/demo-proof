@@ -17,5 +17,9 @@ else {
     result=command==='capture'?await capture(options[key],options['--out']):await replay(options[key],options['--out'],{gif:!!options.gif});
   }
   console.log(JSON.stringify(result,null,2));
- }catch{console.error('DemoProof failed. Review the command and inputs. Verify requires unchanged regular media files and a supported manifest; capture/replay also require approved routes, assertions and Chromium/ffmpeg.');process.exitCode=1;}
+ }catch(error){
+  // Print only messages known not to quote input, page content or local paths.
+  const known={EEXIST:'The output already exists; choose a new directory.',ENOENT:'An input file was not found.'}[error?.code]??(['JourneyError','DemoProofError'].includes(error?.name)?error.message:null);
+  if(known)console.error(known+'\n');
+  console.error('DemoProof failed. Review the command and inputs. Verify requires unchanged regular media files and a supported manifest; capture/replay also require approved routes, assertions and Chromium/ffmpeg.');process.exitCode=1;}
 }

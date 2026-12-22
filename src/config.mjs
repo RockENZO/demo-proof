@@ -5,7 +5,9 @@ import {constants} from 'node:fs';
 export const LIMIT = 12_000_000;
 export const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const badKeys = new Set(['__proto__', 'prototype', 'constructor']);
-export function assert(ok, message) { if (!ok) throw new Error(message); }
+/** A rejected input or gate. Its message is fixed text that never quotes the input, so the CLI may print it. */
+export class DemoProofError extends Error {constructor(message){super(message);this.name='DemoProofError';}}
+export function assert(ok, message) { if (!ok) throw new DemoProofError(message); }
 export function object(value, label) {
   assert(value && typeof value === 'object' && !Array.isArray(value), `${label} must be an object.`);
 }
@@ -19,7 +21,7 @@ export function path(value) {
 }
 export function localURL(value) {
   assert(typeof value==='string', 'url must be a string.');
-  let u; try { u=new URL(value); } catch { throw new Error('Invalid application URL.'); }
+  let u; try { u=new URL(value); } catch { throw new DemoProofError('Invalid application URL.'); }
   assert(u.protocol==='http:' && ['localhost','127.0.0.1','[::1]'].includes(u.hostname) && !u.username && !u.password && !u.search && !u.hash, 'v1 supports credential-free HTTP loopback URLs only.');
   path(u.pathname); return u;
 }
@@ -53,7 +55,7 @@ export function validateConfig(input) {
   assert(fixtures.every(f=>!assets.includes(f.path)),'Asset and fixture paths must not overlap.');
   assert(Array.isArray(input.steps)&&input.steps.length>0&&input.steps.length<=100,'Declare 1–100 journey steps.');
   let wait=0;
-  const steps=input.steps.map(s=>{
+  const steps=input.steps.map((s,index)=>{try{
     object(s,'step');
     assert(typeof s.action==='string'&&Object.hasOwn(STEP_FIELDS,s.action),'Unsupported journey action.');keys(s,STEP_FIELDS[s.action],'step');
     if(s.action==='wait'){assert(Number.isInteger(s.ms)&&s.ms>=0&&s.ms<=5000,'Wait must be 0–5000 ms.');wait+=s.ms;}
@@ -64,7 +66,7 @@ export function validateConfig(input) {
       // Every string contains the empty string, so a blank expectation would pass on any page.
       if(s.action==='expectText')assert(s.text.trim().length>0,'expectText needs nonblank literal text.');}
     return {...s};
-  });assert(wait<=60_000,'Total journey wait exceeds one minute.');assert(steps.some(s=>s.action==='expectText'),'At least one visible-text assertion is required.');
+  }catch(error){if(error instanceof DemoProofError)throw new DemoProofError(`Step ${index+1}: ${error.message}`);throw error;}});assert(wait<=60_000,'Total journey wait exceeds one minute.');assert(steps.some(s=>s.action==='expectText'),'At least one visible-text assertion is required.');
   return {schemaVersion:1,url:u.href,viewport:{...viewport},assets,fixtures,steps};
 }
 export async function readJSON(file) {
@@ -72,7 +74,7 @@ export async function readJSON(file) {
   const h=await open(file,constants.O_RDONLY|(constants.O_NOFOLLOW??0)|(constants.O_NONBLOCK??0));
   try {const stat=await h.stat();assert(stat.isFile()&&stat.ino===before.ino&&stat.dev===before.dev&&stat.size<=LIMIT,'Input must be a regular JSON file under 12 MB.');
     const buffer=Buffer.alloc(LIMIT+1);let n=0;while(n<buffer.length){const {bytesRead}=await h.read(buffer,n,buffer.length-n,n);if(!bytesRead)break;n+=bytesRead;}assert(n<=LIMIT,'Input exceeds 12 MB.');const after=await h.stat();assert(stat.size===after.size&&stat.mtimeMs===after.mtimeMs,'Input changed during reading.');
-    const bytes=buffer.subarray(0,n);let data;try{data=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(bytes));}catch{throw new Error('Input must be valid UTF-8 JSON.');}return {data,sha256:hash(bytes)};
+    const bytes=buffer.subarray(0,n);let data;try{data=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(bytes));}catch{throw new DemoProofError('Input must be valid UTF-8 JSON.');}return {data,sha256:hash(bytes)};
   } finally {await h.close();}
 }
 export function validateBundle(bundle) {

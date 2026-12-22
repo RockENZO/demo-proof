@@ -38,6 +38,18 @@ Open `.demo-proof/export/report.html`. Outputs must be **new directories**, incl
 
 The example's live `/api/weather` deliberately returns 503. The capture and replay use the declared fixture; this is not live weather or a recording of an actual API response. `capture` freezes the explicitly declared web assets and drives the approved data through the UI.
 
+### When a run fails
+
+The CLI prints which step stopped the journey, why, and which requests were refused. For example, running the weather example without its fixture:
+
+```text
+Stopped at step 1 of 7 (expectText): the expected visible text did not appear within 5 seconds.
+Blocked requests:
+  GET /api/weather: not declared in assets or fixtures
+```
+
+`failure.json` holds the same text as `summary`, plus a machine-readable `diagnostic` (`stage`, `step`, `reason`, `blockedRequests`, `scriptErrors`, `unusedAssets`). Library callers get it as `error.diagnostic` on a `JourneyError`. Requests are listed by method and literal same-origin path. Query strings, request bodies, other origins, page text, step text and raw browser errors are left out. A path can still contain an identifier, so review the file before sharing it.
+
 ## Verify a downloaded export
 
 ```bash
